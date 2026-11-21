@@ -4,4 +4,4 @@
 #include <vector>
 
 // Czyta plik: kolejne grupy po 16 wierszy "x y z". Rzuca std::runtime_error przy bledzie.
-std::vector<BezierPatch> loadPatches(const std::string& path);
+std::vector<BezierSurface> loadPatches(const std::string& path);

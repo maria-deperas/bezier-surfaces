@@ -16,6 +16,10 @@ add_executable(bezier-surfaces
     src/sceneloader.h src/sceneloader.cpp
     src/canvas.h src/canvas.cpp
     src/mainwindow.h src/mainwindow.cpp
+    src/mesh.h
+    src/mesh.cpp
+    src/rasterizer.h
+    src/rasterizer.cpp
 )
 target_link_libraries(bezier-surfaces PRIVATE Qt6::Widgets)
 

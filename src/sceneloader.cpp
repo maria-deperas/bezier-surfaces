@@ -3,7 +3,7 @@
 #include <sstream>
 #include <stdexcept>
 
-std::vector<BezierPatch> loadPatches(const std::string& path) {
+std::vector<BezierSurface> loadPatches(const std::string& path) {
     std::ifstream in(path);
     if (!in) throw std::runtime_error("Nie mozna otworzyc pliku: " + path);
 
@@ -17,7 +17,7 @@ std::vector<BezierPatch> loadPatches(const std::string& path) {
     if (pts.empty() || pts.size() % 16 != 0)
         throw std::runtime_error("Liczba punktow musi byc wielokrotnoscia 16, jest: " + std::to_string(pts.size()));
 
-    std::vector<BezierPatch> patches(pts.size() / 16);
+    std::vector<BezierSurface> patches(pts.size() / 16);
     for (size_t k = 0; k < pts.size(); ++k)
         patches[k / 16].P[(k % 16) / 4][k % 4] = pts[k];
     return patches;

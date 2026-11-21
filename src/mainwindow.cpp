@@ -32,21 +32,30 @@ void MainWindow::buildControls() {
     resolution->setRange(2, 50);
     resolution->setValue(10);
     form->addRow("Dokladnosc siatki", resolution);
+    connect(resolution, &QSlider::valueChanged, canvas, &Canvas::setResolution);
 
-    auto mk = [](int lo, int hi, int val) {
+    auto addSlider = [&](const QString& label, int lo, int hi, int val,
+                         void (Canvas::*slot)(int)) {
         auto* s = new QSlider(Qt::Horizontal);
         s->setRange(lo, hi);
         s->setValue(val);
-        return s;
+        connect(s, &QSlider::valueChanged, canvas, slot);
+        form->addRow(label, s);
     };
-    form->addRow("kd", mk(0, 100, 50));
-    form->addRow("ks", mk(0, 100, 50));
-    form->addRow("m", mk(1, 100, 20));
-    form->addRow("z swiatla", mk(-300, 600, 300));
+    addSlider("kd", 0, 100, 50, &Canvas::setKd);
+    addSlider("ks", 0, 100, 50, &Canvas::setKs);
+    addSlider("m", 1, 100, 20, &Canvas::setM);
+    addSlider("z światła", -300, 600, 300, &Canvas::setLightZ);
 
-    form->addRow(new QCheckBox("Wielobok Beziera"));
-    form->addRow(new QCheckBox("Siatka trojkatow"));
-    form->addRow(new QCheckBox("Wypelnienie"));
+    auto addCheck = [&](const QString& text, void (Canvas::*slot)(bool)) {
+        auto* cb = new QCheckBox(text);
+        cb->setChecked(true);
+        connect(cb, &QCheckBox::toggled, canvas, slot);
+        form->addRow(cb);
+    };
+    addCheck("Wielobok Beziera", &Canvas::setShowBezier);
+    addCheck("Siatka trójkątów", &Canvas::setShowMesh);
+    addCheck("Wypełnienie", &Canvas::setShowFill);
 
     auto* dock = new QDockWidget("Sterowanie", this);
     dock->setWidget(panel);

@@ -1,11 +1,12 @@
 #include "bezierpatch.h"
 
+// wielomian Bernsteina
 double bernstein(int n, int i, double t) {
     static const int binom[4][4] = {{1, 0, 0, 0}, {1, 1, 0, 0}, {1, 2, 1, 0}, {1, 3, 3, 1}};
     return binom[n][i] * std::pow(t, i) * std::pow(1.0 - t, n - i);
 }
 
-Vec3 BezierPatch::point(double u, double v) const {
+Vec3 BezierSurface::point(double u, double v) const {
     Vec3 r;
     for (int i = 0; i < 4; ++i)
         for (int j = 0; j < 4; ++j)
@@ -13,7 +14,7 @@ Vec3 BezierPatch::point(double u, double v) const {
     return r;
 }
 
-Vec3 BezierPatch::du(double u, double v) const {
+Vec3 BezierSurface::du(double u, double v) const {
     Vec3 r;
     for (int i = 0; i < 3; ++i)
         for (int j = 0; j < 4; ++j)
@@ -21,7 +22,7 @@ Vec3 BezierPatch::du(double u, double v) const {
     return r * 3.0;
 }
 
-Vec3 BezierPatch::dv(double u, double v) const {
+Vec3 BezierSurface::dv(double u, double v) const {
     Vec3 r;
     for (int i = 0; i < 4; ++i)
         for (int j = 0; j < 3; ++j)
@@ -29,6 +30,6 @@ Vec3 BezierPatch::dv(double u, double v) const {
     return r * 3.0;
 }
 
-Vec3 BezierPatch::normal(double u, double v) const {
+Vec3 BezierSurface::normal(double u, double v) const {
     return normalize(cross(du(u, v), dv(u, v)));
 }

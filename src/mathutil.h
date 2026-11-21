@@ -17,10 +17,11 @@ inline Vec3 cross(const Vec3& a, const Vec3& b) {
 }
 inline double length(const Vec3& v) { return std::sqrt(dot(v, v)); }
 inline Vec3 normalize(const Vec3& v) { double l = length(v); return l > 1e-12 ? v * (1.0 / l) : v; }
+inline Vec3 mul(const Vec3& a, const Vec3& b) { return {a.x * b.x, a.y * b.y, a.z * b.z}; }
 
 // Macierz 3x3, konwencja: wektory kolumnowe, P' = M * P
 struct Mat3 {
-    double m[3][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+    double m[3][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}; // domyślnie macierz jednostkowa - brtak obrotu
     static Mat3 identity() { return {}; }
     Vec3 operator*(const Vec3& v) const {
         return {m[0][0] * v.x + m[0][1] * v.y + m[0][2] * v.z,
