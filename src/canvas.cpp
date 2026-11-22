@@ -3,10 +3,27 @@
 #include <QPainter>
 #include <algorithm>
 #include <cmath>
+#include <QCoreApplication>
 
 Canvas::Canvas(QWidget* parent) : QWidget(parent) {
     setMinimumSize(600, 600);
     setMouseTracking(false);
+
+    // 6 punktow na okregu; siodmy V6 = V0 dokladamy przy liczeniu
+    const double PI = 3.14159265358979;
+    for (int i = 0; i < 6; ++i) {
+        double a = 2 * PI * i / 6;
+        lightCurve.push_back({250 * std::cos(a), 250 * std::sin(a), 0});
+    }
+    // co 30 ms przesuwamy swiatlo po krzywej i przerysowujemy
+    connect(&animTimer, &QTimer::timeout, this, [this] {
+        lightT += 0.003;
+        if (lightT >= 1) lightT -= 1;
+        updateLightPos();
+        update();
+    });
+    animTimer.start(30);
+    updateLightPos();
 }
 
 void Canvas::resizeEvent(QResizeEvent*) {
@@ -49,12 +66,52 @@ void Canvas::paintEvent(QPaintEvent*) {
                     if (j < 3) painter.drawLine(a, project(orientation * patch.P[i][j + 1]));
                 }
     }
+
+    // krzywa swiatla
+    const int n = int(lightCurve.size());
+    painter.setPen(QPen(Qt::darkGreen, 1, Qt::DashLine)); // wielobok kontrolny (zamkniety)
+    for (int i = 0; i < n; ++i)
+        painter.drawLine(project(lightCurve[i]), project(lightCurve[(i + 1) % n]));
+    painter.setPen(QPen(Qt::darkGreen, 2)); // sama krzywa: 100 odcinkow
+    QPointF prev = project(curvePoint(0));
+    for (int s = 1; s <= 100; ++s) {
+        QPointF cur = project(curvePoint(s / 100.0));
+        painter.drawLine(prev, cur);
+        prev = cur;
+    }
+    painter.setBrush(Qt::darkGreen); // punkty kontrolne
+    for (const auto& p : lightCurve) {
+        QPointF q = project(p);
+        painter.drawRect(QRectF(q.x() - 4, q.y() - 4, 8, 8));
+    }
+    painter.setPen(Qt::black); // aktualne polozenie swiatla
+    painter.setBrush(Qt::yellow);
+    painter.drawEllipse(project(lightPos), 7, 7);
 }
 
-void Canvas::mousePressEvent(QMouseEvent* e) { lastMouse = e->pos(); }
+void Canvas::mousePressEvent(QMouseEvent* e) {
+    lastMouse = e->pos();
+    dragged = -1;
+    // kliknieto w punkt krzywej (blizej niz 8 px)? -> bedziemy go przeciagac
+    for (int i = 0; i < int(lightCurve.size()); ++i) {
+        QPointF d = project(lightCurve[i]) - e->position();
+        if (std::hypot(d.x(), d.y()) < 8) { dragged = i; break; }
+    }
+}
+
+void Canvas::mouseReleaseEvent(QMouseEvent*) { dragged = -1; }
 
 void Canvas::mouseMoveEvent(QMouseEvent* e) {
     if (!(e->buttons() & Qt::LeftButton)) return;
+
+    if (dragged >= 0) {
+        lightCurve[dragged].x = e->position().x() - width() / 2.0;
+        lightCurve[dragged].y = height() / 2.0 - e->position().y();
+        updateLightPos();
+        update();
+        return;
+    }
+
     QPoint d = e->pos() - lastMouse;
     lastMouse = e->pos();
     Mat3 dR = Mat3::rotY(d.x() * 0.01) * Mat3::rotX(d.y() * 0.01);
@@ -64,6 +121,14 @@ void Canvas::mouseMoveEvent(QMouseEvent* e) {
 
 void Canvas::setPatches(std::vector<BezierSurface> p) {
     patches = std::move(p);
+    // domyslny wyglad
+    QImage defTex(QCoreApplication::applicationDirPath() + "/data/textures/bricks.png");
+    const Vec3 palette[] = {{0.3, 0.55, 1.0}, {1.0, 0.45, 0.75}};
+    looks.assign(patches.size(), SurfaceLook{});
+    for (size_t k = 0; k < looks.size(); ++k) {
+        looks[k].color = palette[k % 2];
+        looks[k].texture = defTex;
+    }
     rebuildMeshes();
     update();
 }
@@ -83,12 +148,30 @@ void Canvas::rebuildMeshes() {
 
 static int toByte(double c) { return int(std::min(1.0, c) * 255 + 0.5); }
 
+static Vec3 toVec(const QColor& c) { return {c.redF(), c.greenF(), c.blueF()}; }
+
+// kolor tekstury w (u,v): u -> kolumna, v -> wiersz (tekstura przeskalowana do [0,1]x[0,1])
+static Vec3 texel(const QImage& img, double u, double v) {
+    int x = std::clamp(int(u * (img.width() - 1) + 0.5), 0, img.width() - 1);
+    int y = std::clamp(int(v * (img.height() - 1) + 0.5), 0, img.height() - 1);
+    QRgb c = img.pixel(x, y);
+    return {qRed(c) / 255.0, qGreen(c) / 255.0, qBlue(c) / 255.0};
+}
+
+void Canvas::setLightColor(const QColor& c) { lightColor = toVec(c); update(); }
+void Canvas::setSurfaceColor(int k, const QColor& c) { looks[k].color = toVec(c); update(); }
+void Canvas::setSurfaceUseTexture(int k, bool on) { looks[k].useTexture = on; update(); }
+void Canvas::setSurfaceTexture(int k, const QImage& img) {
+    if (!img.isNull()) looks[k].texture = img;
+    update();
+}
+
 void Canvas::renderFill() {
     const int w = frame.width(), h = frame.height();
-    zbuf.assign(size_t(w) * h, -1e300);   // "-nieskonczonosc": nic jeszcze nie narysowane
+    zbuf.assign(size_t(w) * h, -1e300);
 
     for (size_t k = 0; k < meshes.size(); ++k) {
-        const Vec3 IO = objectColors[k % objectColors.size()];
+        const SurfaceLook& look = looks[k];
         for (const auto& t : meshes[k].triangles) {
             const Vertex& A = meshes[k].vertices[t.a];
             const Vertex& B = meshes[k].vertices[t.b];
@@ -111,6 +194,12 @@ void Canvas::renderFill() {
                 zbuf[idx] = P.z;
 
                 Vec3 N = normalize(A.rN * l0 + B.rN * l1 + C.rN * l2);
+                Vec3 IO = look.color;
+                if (look.useTexture && !look.texture.isNull()) {
+                    double u = A.u * l0 + B.u * l1 + C.u * l2;
+                    double v = A.v * l0 + B.v * l1 + C.v * l2;
+                    IO = texel(look.texture, u, v);
+                }
                 Vec3 I = shade(P, N, IO);
                 reinterpret_cast<QRgb*>(frame.scanLine(y))[x] =
                     qRgb(toByte(I.x), toByte(I.y), toByte(I.z));
@@ -129,4 +218,21 @@ Vec3 Canvas::shade(const Vec3& P, Vec3 N, const Vec3& IO) const {
     double cosVR = std::max(0.0, dot(V, R));
     double spec = cosNL > 0 ? ks * std::pow(cosVR, m) : 0.0; // swiatlo za powierzchnia: bez odblasku
     return mul(lightColor, IO) * (kd * cosNL + spec);
+}
+
+// Punkt krzywej Beziera stopnia 6 (V0..V5 + V6=V0) algorytmem de Casteljau
+Vec3 Canvas::curvePoint(double t) const {
+    std::vector<Vec3> q = lightCurve;
+    q.push_back(lightCurve[0]); // V6 = V0
+    for (int r = 1; r < int(q.size()); ++r) // kolejne poziomy
+        for (int i = 0; i + r < int(q.size()); ++i)
+            q[i] = q[i] * (1 - t) + q[i + 1] * t; // interpolacja liniowa sasiadow
+    return q[0];
+}
+
+// x,y z krzywej, z zostaje z suwaka (plaszczyzna z = const)
+void Canvas::updateLightPos() {
+    Vec3 c = curvePoint(lightT);
+    lightPos.x = c.x;
+    lightPos.y = c.y;
 }
