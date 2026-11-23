@@ -24,6 +24,7 @@ Canvas::Canvas(QWidget* parent) : QWidget(parent) {
     });
     animTimer.start(30);
     updateLightPos();
+    normalMap = QImage(QCoreApplication::applicationDirPath() + "/data/textures/brick_normalmap.png");
 }
 
 void Canvas::resizeEvent(QResizeEvent*) {
@@ -193,13 +194,24 @@ void Canvas::renderFill() {
                 if (P.z <= zbuf[idx]) return;                // cos blizszego juz tu jest
                 zbuf[idx] = P.z;
 
+                // (u,v) piksela - potrzebne do tekstury i mapy normalnych
+                double u = A.u * l0 + B.u * l1 + C.u * l2;
+                double v = A.v * l0 + B.v * l1 + C.v * l2;
+
                 Vec3 N = normalize(A.rN * l0 + B.rN * l1 + C.rN * l2);
-                Vec3 IO = look.color;
-                if (look.useTexture && !look.texture.isNull()) {
-                    double u = A.u * l0 + B.u * l1 + C.u * l2;
-                    double v = A.v * l0 + B.v * l1 + C.v * l2;
-                    IO = texel(look.texture, u, v);
+                if (useNormalMap && !normalMap.isNull()) {
+                    // kolor [0,1] -> wektor [-1,1]
+                    Vec3 Nt = texel(normalMap, u, v) * 2.0 - Vec3(1, 1, 1);
+                    Vec3 Pu = normalize(A.rPu * l0 + B.rPu * l1 + C.rPu * l2);
+                    Vec3 Pv = normalize(A.rPv * l0 + B.rPv * l1 + C.rPv * l2);
+                    // N = M * Nt, M = [Pu, Pv, N] (kolumny)
+                    N = normalize(Pu * Nt.x + Pv * Nt.y + N * Nt.z);
                 }
+
+                Vec3 IO = look.color;
+                if (look.useTexture && !look.texture.isNull())
+                    IO = texel(look.texture, u, v);
+
                 Vec3 I = shade(P, N, IO);
                 reinterpret_cast<QRgb*>(frame.scanLine(y))[x] =
                     qRgb(toByte(I.x), toByte(I.y), toByte(I.z));

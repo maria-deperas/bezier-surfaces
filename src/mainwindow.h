@@ -12,4 +12,5 @@ private:
     Canvas* canvas = nullptr;
     void buildControls();
     void loadScene(const QString& path);
+    void showHelp();
 };

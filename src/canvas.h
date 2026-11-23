@@ -4,7 +4,7 @@
 #include <QWidget>
 #include <vector>
 #include <QTimer>
-#include  <QColor>
+#include <QColor>
 #include "bezierpatch.h"
 #include "mesh.h"
 #include "rasterizer.h"
@@ -15,6 +15,7 @@ public:
     explicit Canvas(QWidget* parent = nullptr);
     void setPatches(std::vector<BezierSurface> p);
     int surfaceCount() const { return int(looks.size()); }
+    void setNormalMap(const QImage& img) { if (!img.isNull()) normalMap = img; update(); }
     void setLightColor(const QColor& c);
     void setSurfaceColor(int k, const QColor& c);
     void setSurfaceUseTexture(int k, bool on);
@@ -30,6 +31,8 @@ public slots:
     void setM(int v)  { m = v; update(); }
     void setLightZ(int z) { lightPos.z = z; update(); }
     void setAnimate(bool on) { if (on) animTimer.start(30); else animTimer.stop(); }
+    void setUseNormalMap(bool on) { useNormalMap = on; update(); }
+    void resetView() { orientation = Mat3(); update(); }
 
 protected:
     void paintEvent(QPaintEvent*) override;
@@ -58,6 +61,8 @@ private:
         QImage texture;
     };
     std::vector<SurfaceLook> looks;  // looks[k] dla patches[k]
+    bool useNormalMap = false;
+    QImage normalMap; // jedna mapa normalnych dla calego panelu
     std::vector<double> zbuf;
 
     void renderFill();
