@@ -5,7 +5,7 @@
 
 std::vector<BezierSurface> loadPatches(const std::string& path) {
     std::ifstream in(path);
-    if (!in) throw std::runtime_error("Nie mozna otworzyc pliku: " + path);
+    if (!in) throw std::runtime_error("Nie można otworzyć pliku: " + path);
 
     std::vector<Vec3> pts;
     std::string line;

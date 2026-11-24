@@ -24,7 +24,6 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     setCentralWidget(canvas);
     loadScene(QCoreApplication::applicationDirPath() + "/data/surfaces.txt");
     buildControls();
-    // menu Pomoc -> Instrukcja (F1)
     QAction* helpAct = menuBar()->addMenu("Pomoc")->addAction("Instrukcja i opis techniczny");
     helpAct->setShortcut(Qt::Key_F1);
     connect(helpAct, &QAction::triggered, this, &MainWindow::showHelp);
@@ -34,8 +33,25 @@ void MainWindow::loadScene(const QString& path) {
     try {
         canvas->setPatches(loadPatches(path.toStdString()));
     } catch (const std::exception& e) {
-        QMessageBox::critical(this, "Blad wczytywania", e.what());
+        QMessageBox::critical(this, "Błąd wczytywania", e.what());
     }
+}
+
+void MainWindow::addSlider(QFormLayout* form, const QString& label, int lo, int hi, int val,
+                           void (Canvas::*slot)(int)) {
+    auto* s = new QSlider(Qt::Horizontal);
+    s->setRange(lo, hi);
+    s->setValue(val);
+    connect(s, &QSlider::valueChanged, canvas, slot);
+    form->addRow(label, s);
+}
+
+QCheckBox* MainWindow::addCheck(QFormLayout* form, const QString& text, void (Canvas::*slot)(bool)) {
+    auto* cb = new QCheckBox(text);
+    cb->setChecked(true);
+    connect(cb, &QCheckBox::toggled, canvas, slot);
+    form->addRow(cb);
+    return cb;
 }
 
 void MainWindow::buildControls() {
@@ -45,42 +61,27 @@ void MainWindow::buildControls() {
     auto* resolution = new QSlider(Qt::Horizontal);
     resolution->setRange(2, 50);
     resolution->setValue(10);
-    form->addRow("Dokladnosc siatki", resolution);
+    form->addRow("Dokładność siatki", resolution);
     connect(resolution, &QSlider::valueChanged, canvas, &Canvas::setResolution);
 
-    auto addSlider = [&](const QString& label, int lo, int hi, int val,
-                         void (Canvas::*slot)(int)) {
-        auto* s = new QSlider(Qt::Horizontal);
-        s->setRange(lo, hi);
-        s->setValue(val);
-        connect(s, &QSlider::valueChanged, canvas, slot);
-        form->addRow(label, s);
-    };
-    addSlider("kd", 0, 100, 50, &Canvas::setKd);
-    addSlider("ks", 0, 100, 50, &Canvas::setKs);
-    addSlider("m", 1, 100, 20, &Canvas::setM);
-    addSlider("z światła", -300, 600, 300, &Canvas::setLightZ);
+    addSlider(form, "kd", 0, 100, 50, &Canvas::setKd);
+    addSlider(form, "ks", 0, 100, 50, &Canvas::setKs);
+    addSlider(form, "m", 1, 100, 20, &Canvas::setM);
+    addSlider(form, "z światła", -300, 600, 300, &Canvas::setLightZ);
 
-    auto addCheck = [&](const QString& text, void (Canvas::*slot)(bool)) {
-        auto* cb = new QCheckBox(text);
-        cb->setChecked(true);
-        connect(cb, &QCheckBox::toggled, canvas, slot);
-        form->addRow(cb);
-        return cb;
-    };
-    auto* bezCheck  = addCheck("Wielobok Beziera (B)", &Canvas::setShowBezier);
-    auto* meshCheck = addCheck("Siatka trójkątów (S)", &Canvas::setShowMesh);
-    auto* fillCheck = addCheck("Wypełnienie (W)", &Canvas::setShowFill);
-    auto* animCheck = addCheck("Animacja światła (A)", &Canvas::setAnimate);
+    auto* bezCheck  = addCheck(form, "Wielobok Beziera (B)", &Canvas::setShowBezier);
+    auto* meshCheck = addCheck(form, "Siatka trójkątów (S)", &Canvas::setShowMesh);
+    auto* fillCheck = addCheck(form, "Wypełnienie (W)", &Canvas::setShowFill);
+    auto* animCheck = addCheck(form, "Animacja światła (A)", &Canvas::setAnimate);
 
     auto* lightBtn = new QPushButton("Kolor światła...");
     connect(lightBtn, &QPushButton::clicked, this, [this] {
         QColor c = QColorDialog::getColor(Qt::white, this, "Kolor światła");
-        if (c.isValid()) canvas->setLightColor(c);   // invalid = Anuluj
+        if (c.isValid()) canvas->setLightColor(c);
     });
     form->addRow(lightBtn);
 
-    auto* nmCheck = new QCheckBox("Mapa normalnych (N)"); // domyslnie wylaczona
+    auto* nmCheck = new QCheckBox("Mapa normalnych (N)"); // domyślnie wyłączona
     connect(nmCheck, &QCheckBox::toggled, canvas, &Canvas::setUseNormalMap);
     form->addRow(nmCheck);
     auto* nmBtn = new QPushButton("Wczytaj mapę normalnych...");
@@ -92,7 +93,7 @@ void MainWindow::buildControls() {
     });
     form->addRow(nmBtn);
 
-    // osobna ramka dla kazdej powierzchni
+    // osobna ramka dla każdej powierzchni
     for (int k = 0; k < canvas->surfaceCount(); ++k) {
         auto* box = new QGroupBox(QString("Powierzchnia %1").arg(k + 1));
         auto* lay = new QVBoxLayout(box);
@@ -122,7 +123,6 @@ void MainWindow::buildControls() {
         form->addRow(box);
     }
 
-    // skroty przelaczaja checkboxy, wiec stan panelu zawsze sie zgadza
     auto addKey = [this](Qt::Key key, QCheckBox* cb) {
         connect(new QShortcut(QKeySequence(key), this), &QShortcut::activated, cb, &QCheckBox::toggle);
     };

@@ -8,16 +8,13 @@
 Canvas::Canvas(QWidget* parent) : QWidget(parent) {
     setMinimumSize(600, 600);
     setMouseTracking(false);
-
-    // 6 punktow na okregu; siodmy V6 = V0 dokladamy przy liczeniu
-    const double PI = 3.14159265358979;
+    const double pi = 3.14159265358979;
     for (int i = 0; i < 6; ++i) {
-        double a = 2 * PI * i / 6;
+        double a = 2 * pi * i / 6;
         lightCurve.push_back({250 * std::cos(a), 250 * std::sin(a), 0});
     }
-    // co 30 ms przesuwamy swiatlo po krzywej i przerysowujemy
     connect(&animTimer, &QTimer::timeout, this, [this] {
-        lightT += 0.003;
+        lightT += 0.006;
         if (lightT >= 1) lightT -= 1;
         updateLightPos();
         update();
@@ -36,7 +33,7 @@ QPointF Canvas::project(const Vec3& p) const {
 }
 
 void Canvas::paintEvent(QPaintEvent*) {
-    for (auto& mesh : meshes) mesh.rotate(orientation);  // obrot wierzcholkow
+    for (auto& mesh : meshes) mesh.rotate(orientation);  // obrót wierzchołków
 
     frame.fill(Qt::white);
     if (showFill) renderFill();
@@ -57,7 +54,7 @@ void Canvas::paintEvent(QPaintEvent*) {
             }
     }
 
-    if (showBezier) { // wielobok Beziera (siatka kontrolna 4x4)
+    if (showBezier) { // wielobok Beziera
         painter.setPen(QPen(Qt::red, 1, Qt::DashLine));
         for (const auto& patch : patches)
             for (int i = 0; i < 4; ++i)
@@ -68,12 +65,12 @@ void Canvas::paintEvent(QPaintEvent*) {
                 }
     }
 
-    // krzywa swiatla
+    // krzywa swiatła
     const int n = int(lightCurve.size());
-    painter.setPen(QPen(Qt::darkGreen, 1, Qt::DashLine)); // wielobok kontrolny (zamkniety)
+    painter.setPen(QPen(Qt::darkGreen, 1, Qt::DashLine)); // wielobok kontrolny
     for (int i = 0; i < n; ++i)
         painter.drawLine(project(lightCurve[i]), project(lightCurve[(i + 1) % n]));
-    painter.setPen(QPen(Qt::darkGreen, 2)); // sama krzywa: 100 odcinkow
+    painter.setPen(QPen(Qt::darkGreen, 2));
     QPointF prev = project(curvePoint(0));
     for (int s = 1; s <= 100; ++s) {
         QPointF cur = project(curvePoint(s / 100.0));
@@ -85,7 +82,7 @@ void Canvas::paintEvent(QPaintEvent*) {
         QPointF q = project(p);
         painter.drawRect(QRectF(q.x() - 4, q.y() - 4, 8, 8));
     }
-    painter.setPen(Qt::black); // aktualne polozenie swiatla
+    painter.setPen(Qt::black); // aktualne położenie światła
     painter.setBrush(Qt::yellow);
     painter.drawEllipse(project(lightPos), 7, 7);
 }
@@ -93,10 +90,12 @@ void Canvas::paintEvent(QPaintEvent*) {
 void Canvas::mousePressEvent(QMouseEvent* e) {
     lastMouse = e->pos();
     dragged = -1;
-    // kliknieto w punkt krzywej (blizej niz 8 px)? -> bedziemy go przeciagac
     for (int i = 0; i < int(lightCurve.size()); ++i) {
         QPointF d = project(lightCurve[i]) - e->position();
-        if (std::hypot(d.x(), d.y()) < 8) { dragged = i; break; }
+        if (std::hypot(d.x(), d.y()) < 8) {
+            dragged = i;
+            break;
+        }
     }
 }
 
@@ -116,7 +115,7 @@ void Canvas::mouseMoveEvent(QMouseEvent* e) {
     QPoint d = e->pos() - lastMouse;
     lastMouse = e->pos();
     Mat3 dR = Mat3::rotY(d.x() * 0.01) * Mat3::rotX(d.y() * 0.01);
-    orientation = dR * orientation;  // R_nowa = R_przyrost * R_aktualna
+    orientation = dR * orientation;
     update();
 }
 
@@ -134,13 +133,14 @@ void Canvas::setPatches(std::vector<BezierSurface> p) {
     update();
 }
 
+// dokładność siatki
 void Canvas::setResolution(int n) {
     resolution = n;
     rebuildMeshes();
     update();
 }
 
-// siatka zalezy tylko od powierzchni i suwaka, nie od obrotu
+// siatka nie zależy od obrotu
 void Canvas::rebuildMeshes() {
     meshes.assign(patches.size(), Mesh{});
     for (size_t k = 0; k < patches.size(); ++k)
@@ -151,7 +151,7 @@ static int toByte(double c) { return int(std::min(1.0, c) * 255 + 0.5); }
 
 static Vec3 toVec(const QColor& c) { return {c.redF(), c.greenF(), c.blueF()}; }
 
-// kolor tekstury w (u,v): u -> kolumna, v -> wiersz (tekstura przeskalowana do [0,1]x[0,1])
+// kolor tekstury w (u,v)
 static Vec3 texel(const QImage& img, double u, double v) {
     int x = std::clamp(int(u * (img.width() - 1) + 0.5), 0, img.width() - 1);
     int y = std::clamp(int(v * (img.height() - 1) + 0.5), 0, img.height() - 1);
@@ -168,81 +168,87 @@ void Canvas::setSurfaceTexture(int k, const QImage& img) {
 }
 
 void Canvas::renderFill() {
-    const int w = frame.width(), h = frame.height();
-    zbuf.assign(size_t(w) * h, -1e300);
+    const int w = frame.width();
+    const int h = frame.height();
+    zbuf.assign(size_t(w) * h, 1e300);
 
     for (size_t k = 0; k < meshes.size(); ++k) {
-        const SurfaceLook& look = looks[k];
+        const SurfaceLook& look = looks[k]; // wygląd k-tej powierzchni
         for (const auto& t : meshes[k].triangles) {
             const Vertex& A = meshes[k].vertices[t.a];
             const Vertex& B = meshes[k].vertices[t.b];
             const Vertex& C = meshes[k].vertices[t.c];
             QPointF a = project(A.rP), b = project(B.rP), c = project(C.rP);
 
-            // mianownik wsp. barycentrycznych (= 2 * pole trojkata ze znakiem)
+            // mianownik współrzędnych barycentrycznych
             double det = (b.y() - c.y()) * (a.x() - c.x()) + (c.x() - b.x()) * (a.y() - c.y());
-            if (std::abs(det) < 1e-9) continue;   // trojkat widziany "z boku"
+            if (std::abs(det) < 1e-9) continue;
 
-            fillPolygonET({a, b, c}, w, h, [&](int x, int y) {
-                // wspolrzedne barycentryczne piksela
-                double l0 = ((b.y() - c.y()) * (x - c.x()) + (c.x() - b.x()) * (y - c.y())) / det;
-                double l1 = ((c.y() - a.y()) * (x - c.x()) + (a.x() - c.x()) * (y - c.y())) / det;
-                double l2 = 1.0 - l0 - l1;
+            // rasteryzator zwraca poziome odcinki wnętrza trójkąta
+            for (const Span& s : fillPolygon({a, b, c}, w, h)) {
+                const int y = s.y;
+                for (int x = s.xl; x < s.xr; ++x) {
+                    // współrzędne barycentryczne piksela
+                    double alpha = ((b.y() - c.y()) * (x - c.x()) + (c.x() - b.x()) * (y - c.y())) / det;
+                    double beta = ((c.y() - a.y()) * (x - c.x()) + (a.x() - c.x()) * (y - c.y())) / det;
+                    double gamma = 1.0 - alpha - beta;
 
-                Vec3 P = A.rP * l0 + B.rP * l1 + C.rP * l2;   // punkt 3D (z interpolowane)
-                size_t idx = size_t(y) * w + x;
-                if (P.z <= zbuf[idx]) return;                // cos blizszego juz tu jest
-                zbuf[idx] = P.z;
+                    Vec3 P = A.rP * alpha + B.rP * beta + C.rP * gamma;
+                    double depth = -P.z;
+                    size_t idx = size_t(y) * w + x;
+                    if (depth >= zbuf[idx]) continue;
+                    zbuf[idx] = depth;
 
-                // (u,v) piksela - potrzebne do tekstury i mapy normalnych
-                double u = A.u * l0 + B.u * l1 + C.u * l2;
-                double v = A.v * l0 + B.v * l1 + C.v * l2;
+                    // (u,v) piksela
+                    double u = A.u * alpha + B.u * beta + C.u * gamma;
+                    double v = A.v * alpha + B.v * beta + C.v * gamma;
 
-                Vec3 N = normalize(A.rN * l0 + B.rN * l1 + C.rN * l2);
-                if (useNormalMap && !normalMap.isNull()) {
-                    // kolor [0,1] -> wektor [-1,1]
-                    Vec3 Nt = texel(normalMap, u, v) * 2.0 - Vec3(1, 1, 1);
-                    Vec3 Pu = normalize(A.rPu * l0 + B.rPu * l1 + C.rPu * l2);
-                    Vec3 Pv = normalize(A.rPv * l0 + B.rPv * l1 + C.rPv * l2);
-                    // N = M * Nt, M = [Pu, Pv, N] (kolumny)
-                    N = normalize(Pu * Nt.x + Pv * Nt.y + N * Nt.z);
+                    Vec3 N = normalize(A.rN * alpha + B.rN * beta + C.rN * gamma);
+                    if (useNormalMap && !normalMap.isNull()) {
+                        Vec3 Nt = texel(normalMap, u, v) * 2.0 - Vec3(1, 1, 1);
+                        Vec3 Pu = normalize(A.rPu * alpha + B.rPu * beta + C.rPu * gamma);
+                        Vec3 Pv = normalize(A.rPv * alpha + B.rPv * beta + C.rPv * gamma);
+                        N = normalize(Pu * Nt.x + Pv * Nt.y + N * Nt.z);
+                    }
+
+                    Vec3 IO = look.color; // kolor obiektu
+                    if (look.useTexture && !look.texture.isNull())
+                        IO = texel(look.texture, u, v);
+
+                    Vec3 I = shade(P, N, IO); // oświetlenie Phonga
+                    reinterpret_cast<QRgb*>(frame.scanLine(y))[x] =
+                        qRgb(toByte(I.x), toByte(I.y), toByte(I.z));
                 }
-
-                Vec3 IO = look.color;
-                if (look.useTexture && !look.texture.isNull())
-                    IO = texel(look.texture, u, v);
-
-                Vec3 I = shade(P, N, IO);
-                reinterpret_cast<QRgb*>(frame.scanLine(y))[x] =
-                    qRgb(toByte(I.x), toByte(I.y), toByte(I.z));
-            });
+            }
         }
     }
 }
 
-// I = kd*IL*IO*cos(N,L) + ks*IL*IO*cos^m(V,R)
 Vec3 Canvas::shade(const Vec3& P, Vec3 N, const Vec3& IO) const {
     const Vec3 V(0, 0, 1);
-    if (dot(N, V) < 0) N = -N;               // widzimy druga strone -> odwracamy N
+    if (dot(N, V) < 0) N = -N;
     Vec3 L = normalize(lightPos - P);
     double cosNL = std::max(0.0, dot(N, L));
     Vec3 R = normalize(N * (2 * dot(N, L)) - L);
     double cosVR = std::max(0.0, dot(V, R));
-    double spec = cosNL > 0 ? ks * std::pow(cosVR, m) : 0.0; // swiatlo za powierzchnia: bez odblasku
+    double spec = cosNL > 0 ? ks * std::pow(cosVR, m) : 0.0;
     return mul(lightColor, IO) * (kd * cosNL + spec);
 }
 
-// Punkt krzywej Beziera stopnia 6 (V0..V5 + V6=V0) algorytmem de Casteljau
+// Punkt krzywej Beziera stopnia 6
 Vec3 Canvas::curvePoint(double t) const {
-    std::vector<Vec3> q = lightCurve;
-    q.push_back(lightCurve[0]); // V6 = V0
-    for (int r = 1; r < int(q.size()); ++r) // kolejne poziomy
-        for (int i = 0; i + r < int(q.size()); ++i)
-            q[i] = q[i] * (1 - t) + q[i + 1] * t; // interpolacja liniowa sasiadow
-    return q[0];
+    std::vector<Vec3> V = lightCurve;
+    V.push_back(lightCurve[0]);
+    const int n = int(V.size()) - 1;
+    Vec3 r;
+    double binom = 1;
+    for (int i = 0; i <= n; ++i) {
+        r += V[i] * (binom * std::pow(t, i) * std::pow(1 - t, n - i));
+        binom = binom * (n - i) / (i + 1);
+    }
+    return r;
 }
 
-// x,y z krzywej, z zostaje z suwaka (plaszczyzna z = const)
 void Canvas::updateLightPos() {
     Vec3 c = curvePoint(lightT);
     lightPos.x = c.x;

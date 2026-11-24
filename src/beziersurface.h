@@ -1,10 +1,10 @@
 #pragma once
 #include "mathutil.h"
 
-// Powierzchnia Beziera, zadana siatka 4x4 punktów kontrolnych
+// powierzchnia Beziera
 class BezierSurface {
 public:
-    Vec3 P[4][4];
+    Vec3 P[4][4]; // siatka 4x4 punktów kontrolnych
 
     Vec3 point(double u, double v) const; // P(u,v) - punkt na powierzchni
     Vec3 du(double u, double v) const; // Pu(u,v) - wektor styczny w kierunku u

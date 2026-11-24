@@ -5,7 +5,7 @@
 #include <vector>
 #include <QTimer>
 #include <QColor>
-#include "bezierpatch.h"
+#include "beziersurface.h"
 #include "mesh.h"
 #include "rasterizer.h"
 
@@ -24,11 +24,11 @@ public:
 public slots:
     void setResolution(int n);
     void setShowBezier(bool on) { showBezier = on; update(); }
-    void setShowMesh(bool on)   { showMesh = on; update(); }
-    void setShowFill(bool on)   { showFill = on; update(); }
+    void setShowMesh(bool on) { showMesh = on; update(); }
+    void setShowFill(bool on) { showFill = on; update(); }
     void setKd(int v) { kd = v / 100.0; update(); }
     void setKs(int v) { ks = v / 100.0; update(); }
-    void setM(int v)  { m = v; update(); }
+    void setM(int v) { m = v; update(); }
     void setLightZ(int z) { lightPos.z = z; update(); }
     void setAnimate(bool on) { if (on) animTimer.start(30); else animTimer.stop(); }
     void setUseNormalMap(bool on) { useNormalMap = on; update(); }
@@ -42,36 +42,47 @@ protected:
     void mouseReleaseEvent(QMouseEvent*) override;
 
 private:
+    // geometria
     std::vector<BezierSurface> patches;
+    std::vector<Mesh> meshes;
+    int resolution = 10;
+    void rebuildMeshes();
+
+    // widok
     Mat3 orientation;
-    QImage frame;
     QPoint lastMouse;
     QPointF project(const Vec3& p) const;
-    std::vector<Mesh> meshes;   // meshes[k] = siatka patches[k]
-    int resolution = 10;
+    QImage frame;
+
+    // co rysować
     bool showBezier = true, showMesh = true, showFill = true;
-    void rebuildMeshes();
-    double kd = 0.5, ks = 0.5;
-    int m = 20;
-    Vec3 lightPos{0, 0, 300};
-    Vec3 lightColor{1, 1, 1}; // domyslnie bialy
-    struct SurfaceLook { // wyglad jednej powierzchni
+    bool useNormalMap = false;
+
+    // wyglad powierzchni
+    struct SurfaceLook {
         Vec3 color; // jednolity kolor
         bool useTexture = false; // true -> kolor z tekstury
         QImage texture;
     };
-    std::vector<SurfaceLook> looks;  // looks[k] dla patches[k]
-    bool useNormalMap = false;
-    QImage normalMap; // jedna mapa normalnych dla calego panelu
-    std::vector<double> zbuf;
+    std::vector<SurfaceLook> looks;
+    QImage normalMap;
 
-    void renderFill();
+    // oświetlenie
+    double kd = 0.5, ks = 0.5;
+    int m = 20;
+    Vec3 lightPos{0, 0, 300};
+    Vec3 lightColor{1, 1, 1}; // domyslnie bialy
     Vec3 shade(const Vec3& P, Vec3 N, const Vec3& IO) const;
 
-    std::vector<Vec3> lightCurve; // V0..V5, a V6 = V0 (krzywa zamknieta, 7 punktow)
-    double lightT = 0; // parametr t aktualnej pozycji swiatla
+    // rysowanie wypełnienia
+    std::vector<double> zbuf;
+    void renderFill();
+
+    // animowane światło
+    std::vector<Vec3> lightCurve; // krzywa zamknięta - 7 punktów
+    double lightT = 0; // parametr t  - aktualna pozycja światła
     QTimer animTimer;
-    int dragged = -1; // indeks przeciaganego punktu krzywej, -1 = brak
+    int dragged = -1;
     Vec3 curvePoint(double t) const;
     void updateLightPos();
 };

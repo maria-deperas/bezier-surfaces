@@ -12,7 +12,7 @@ find_package(Qt6 REQUIRED COMPONENTS Widgets)
 add_executable(bezier-surfaces
     src/main.cpp
     src/mathutil.h
-    src/bezierpatch.h src/bezierpatch.cpp
+    src/beziersurface.h src/beziersurface.cpp
     src/sceneloader.h src/sceneloader.cpp
     src/canvas.h src/canvas.cpp
     src/mainwindow.h src/mainwindow.cpp
